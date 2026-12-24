@@ -32,8 +32,8 @@ function ensureCapacity(lineLength: number): void {
  */
 function longestPalindromicSubstringLength(buf: Uint8Array, start: number, end: number): number {
   const n = end - start;
-  if (n <= 1) {
-    return n;
+  if (n <= 2) {
+    return n === 2 && buf[start] !== buf[start + 1] ? 1 : n;
   }
 
   ensureCapacity(n);
