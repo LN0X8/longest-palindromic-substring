@@ -2,6 +2,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join, parse } from "node:path";
 
 const LF = 0x0a;
+const DIGIT_ZERO = 0x30;
+const MAX_ANSWER_LINE_BYTES = 20;
+const INITIAL_OUTPUT_BUFFER_SIZE = 4096;
 const SEP = -1;
 const LEFT_GUARD = -2;
 const RIGHT_GUARD = -3;
@@ -88,27 +91,53 @@ function main(): void {
   const outputPath = join(outputDir, outputFileName);
 
   const data = readFileSync(inputPath);
-  const answers: number[] = [];
+  let outBuf = new Uint8Array(INITIAL_OUTPUT_BUFFER_SIZE);
+  let outPos = 0;
+
+  function appendAnswer(value: number): void {
+    if (outPos + MAX_ANSWER_LINE_BYTES > outBuf.length) {
+      const next = new Uint8Array(outBuf.length * 2);
+      next.set(outBuf.subarray(0, outPos));
+      outBuf = next;
+    }
+
+    if (value === 0) {
+      outBuf[outPos++] = DIGIT_ZERO;
+    } else {
+      const start = outPos;
+      let n = value;
+      while (n > 0) {
+        const next = Math.floor(n / 10);
+        outBuf[outPos++] = DIGIT_ZERO + (n - next * 10);
+        n = next;
+      }
+      for (let l = start, r = outPos - 1; l < r; l++, r--) {
+        const tmp = outBuf[l];
+        outBuf[l] = outBuf[r];
+        outBuf[r] = tmp;
+      }
+    }
+    outBuf[outPos++] = LF;
+  }
 
   let lineStart = 0;
   for (let i = 0; i < data.length; i++) {
     if (data[i] === LF) {
-      answers.push(longestPalindromicSubstringLength(data, lineStart, i));
+      appendAnswer(longestPalindromicSubstringLength(data, lineStart, i));
       lineStart = i + 1;
     }
   }
 
   // Handle a final line even if the input file lacked a trailing LF.
   if (lineStart < data.length) {
-    answers.push(longestPalindromicSubstringLength(data, lineStart, data.length));
+    appendAnswer(longestPalindromicSubstringLength(data, lineStart, data.length));
   }
 
   if (!existsSync(outputDir)) {
     mkdirSync(outputDir, { recursive: true });
   }
 
-  const outputText = answers.length > 0 ? `${answers.join("\n")}\n` : "";
-  writeFileSync(outputPath, outputText, "utf8");
+  writeFileSync(outputPath, outBuf.subarray(0, outPos));
 }
 
 main();
